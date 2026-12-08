@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TasteDial</title>
+<meta name="claude:search" content="TasteDial is an AI recipe taste-adjuster. Paste a recipe, set flavor sliders for spice, acidity, richness, sweetness and smokiness, and get a rewritten recipe with a diff of what changed and why. Warm cream and terracotta cooking tool, like a flavor mixing board.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+<style>
+:root{--bg:#faf6ee;--card:#fffdf8;--ink:#2b2b2b;--mute:#6f6a60;--line:#e8dfcf;--terra:#c4623f;--terra-soft:#f6dfd4;--sage:#6f8a6a;--sage-soft:#e1ebdb;--mark:#fbe9b8;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#1f1d1a;--card:#292622;--ink:#f1ece2;--mute:#a69f92;--line:#3b362f;--terra:#e0805c;--terra-soft:#4a2e24;--sage:#9bb695;--sage-soft:#2c3829;--mark:#4d4020}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#1f1d1a;--card:#292622;--ink:#f1ece2;--mute:#a69f92;--line:#3b362f;--terra:#e0805c;--terra-soft:#4a2e24;--sage:#9bb695;--sage-soft:#2c3829;--mark:#4d4020}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{background:var(--bg);color:var(--ink);font-family:'Inter',system-ui,sans-serif;margin:0}
+h1,h2,.serif{font-family:Georgia,'Times New Roman',serif}
+input[type=range]{accent-color:var(--terra);width:100%}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px}
+.mark{background:var(--mark);border-radius:4px;padding:0 3px}
+.field{background:var(--bg);border:1px solid var(--line);border-radius:12px;color:var(--ink);width:100%;padding:10px 12px;font-size:14px}
+.field:focus{outline:2px solid var(--terra);outline-offset:0}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect } = React;
+
+const PRESETS = {
+  "Simple Tomato Basil Pasta": `Ingredients:
+- 12 oz spaghetti
+- 2 tbsp olive oil
+- 3 cloves garlic, minced
+- 1 can (28 oz) crushed tomatoes
+- 1 tsp salt
+- 1/2 tsp black pepper
+- 1/2 cup fresh basil leaves, torn
+
+Instructions:
+1. Boil the spaghetti in salted water until al dente; drain.
+2. Heat olive oil in a pan and cook garlic for 1 minute.
+3. Add tomatoes, salt and pepper; simmer 15 minutes.
+4. Toss pasta with the sauce and finish with basil.`,
+  "Classic Chicken Curry": `Ingredients:
+- 1.5 lb chicken thighs, cubed
+- 1 onion, diced
+- 3 cloves garlic, minced
+- 1 tbsp fresh ginger, grated
+- 2 tbsp curry powder
+- 1 can (14 oz) coconut milk
+- 1 cup diced tomatoes
+- 1 tsp salt
+- 2 tbsp vegetable oil
+
+Instructions:
+1. Heat oil and cook the onion until soft.
+2. Add garlic, ginger and curry powder; stir 1 minute.
+3. Add chicken and brown lightly.
+4. Pour in tomatoes and coconut milk; simmer 25 minutes.
+5. Season with salt and serve over rice.`,
+  "Basic Chocolate Chip Cookies": `Ingredients:
+- 2 1/4 cups all-purpose flour
+- 1 tsp baking soda
+- 1 tsp salt
+- 1 cup butter, softened
+- 3/4 cup granulated sugar
+- 3/4 cup brown sugar
+- 2 eggs
+- 2 tsp vanilla extract
+- 2 cups chocolate chips
+
+Instructions:
+1. Preheat oven to 375°F (190°C).
+2. Whisk flour, baking soda and salt.
+3. Cream butter and both sugars; beat in eggs and vanilla.
+4. Mix in dry ingredients, then chocolate chips.
+5. Drop spoonfuls onto trays and bake 9-11 minutes.`
+};
+
+const SLIDERS = [
+  ["spice", "Spiciness", "🌶️"],
+  ["acid", "Acidity / Brightness", "🍋"],
+  ["rich", "Richness / Umami", "🧈"],
+  ["sweet", "Sweetness", "🍯"],
+  ["smoke", "Smokiness", "🔥"]
+];
+
+const LEVELS = ["None / Off", "Subtle", "Mild", "Balanced", "Bold", "Intense"];
+
+const DEMO = {
+  summary: "This pasta shifts from a mellow, straightforward tomato sauce to a smoky, bright and gently spicy one. Smoked paprika and charred tomato depth lead the flavor, while lemon zest and a splash of vinegar keep it lively.",
+  changes: [
+    { type: "added", item: "1 tsp smoked paprika", reason: "Adds wood-fire smokiness without needing a grill; blooming it in oil mellows any bitterness." },
+    { type: "added", item: "1/4 tsp red pepper flakes", reason: "A gentle background heat that rounds out the smoke." },
+    { type: "added", item: "Zest of 1 lemon + 1 tbsp lemon juice", reason: "Fresh citrus brightens the tomatoes and cuts through the smoky depth." },
+    { type: "adjusted", item: "Garlic: 3 cloves → 4 cloves, lightly browned", reason: "Deeper golden garlic brings toasty, savory notes that support the smoke." },
+    { type: "adjusted", item: "Salt: 1 tsp → 3/4 tsp", reason: "Lemon and paprika amplify perceived flavor, so slightly less salt keeps it balanced." },
+    { type: "removed", item: "Plain black pepper", reason: "Replaced by chili flakes so the heat feels warm rather than sharp." }
+  ],
+  ingredients: [
+    { text: "12 oz spaghetti", changed: false },
+    { text: "2 tbsp olive oil", changed: false },
+    { text: "4 cloves garlic, minced (was 3)", changed: true },
+    { text: "1 tsp smoked paprika", changed: true },
+    { text: "1/4 tsp red pepper flakes", changed: true },
+    { text: "1 can (28 oz) crushed tomatoes", changed: false },
+    { text: "3/4 tsp salt (was 1 tsp)", changed: true },
+    { text: "Zest of 1 lemon + 1 tbsp lemon juice", changed: true },
+    { text: "1/2 cup fresh basil leaves, torn", changed: false }
+  ],
+  steps: [
+    { text: "Boil the spaghetti in well-salted water until al dente; reserve 1/2 cup pasta water, then drain.", changed: false },
+    { text: "Warm the olive oil over medium heat. Cook the garlic until just golden, about 90 seconds.", changed: true },
+    { text: "Stir in smoked paprika and chili flakes for 20 seconds to toast the spices in the oil.", changed: true },
+    { text: "Add tomatoes and salt; simmer 15 minutes until slightly thickened.", changed: false },
+    { text: "Toss pasta with the sauce, loosening with pasta water. Finish off the heat with lemon zest, lemon juice and basil.", changed: true }
+  ]
+};
+
+function App() {
+  const [recipe, setRecipe] = useState(PRESETS["Simple Tomato Basil Pasta"]);
+  const [preset, setPreset] = useState("Simple Tomato Basil Pasta");
+  const [name, setName] = useState("Simple Tomato Basil Pasta");
+  const [vals, setVals] = useState({ spice: 2, acid: 4, rich: 3, sweet: 2, smoke: 4 });
+  const [vibe, setVibe] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const [result, setResult] = useState(DEMO);
+  const [isDemo, setIsDemo] = useState(true);
+
+  async function generate() {
+    if (!recipe.trim()) { setError("Paste a recipe or pick a preset first."); return; }
+    setError(null); setLoading(true);
+    try {
+      const sample = await claude.use("sample");
+      if (!sample) throw { code: "unavailable" };
+      const targets = SLIDERS.map(([k, l]) => `${l}: ${vals[k]}/5 (${LEVELS[vals[k]]})`).join("\n- ");
+      const zeros = SLIDERS.filter(([k]) => vals[k] === 0).map(([, l]) => l);
+      const zeroNote = zeros.length ? `\nIMPORTANT: ${zeros.join(", ")} ${zeros.length > 1 ? "are" : "is"} set to 0 (None / Off). Keep ${zeros.length > 1 ? "those flavors" : "that flavor"} minimal or omit ${zeros.length > 1 ? "them" : "it"} entirely: remove or reduce ingredients that contribute it, and do not assume a default amount. Never add ingredients that bring it back.\n` : "";
+      const prompt = `You are a thoughtful chef. Adjust the recipe below to hit these target flavor levels on a 0-5 scale (0 = none/off, 1 = subtle, 2 = mild, 3 = balanced, 4 = bold, 5 = intense):
+- ${targets}
+${zeroNote}
+Extra request from the cook: ${vibe.trim() || "(none)"}
+
+RECIPE${name.trim() ? " (" + name.trim() + ")" : ""}:
+${recipe}
+
+Respond with ONLY valid JSON, no markdown fences, in this exact shape:
+{"summary":"exactly 2 sentences on how the flavor profile shifted",
+"changes":[{"type":"added|removed|adjusted","item":"ingredient or change","reason":"culinary reason, one sentence"}],
+"ingredients":[{"text":"full ingredient line with amount","changed":true|false}],
+"steps":[{"text":"instruction step, include technique tweaks like toasting spices or finishing with acid","changed":true|false}]}
+Keep sensible quantities and mark changed:true for anything new or modified.`;
+      const out = await sample.json(prompt, { cache: false });
+      if (!out || !Array.isArray(out.ingredients) || !Array.isArray(out.steps) || !Array.isArray(out.changes)) throw { code: "bad_format" };
+      setResult(out); setIsDemo(false);
+    } catch (e) {
+      const c = e && e.code;
+      setError(
+        c === "rate_limited" ? "Claude is getting a lot of requests right now. Wait a moment and try again."
+        : c === "not_granted" ? "Permission to ask Claude was declined. Allow it when prompted to adjust recipes."
+        : c === "unavailable" ? "The AI helper isn't available in this view. Open the page from your own claude.ai session to use it."
+        : c === "bad_format" ? "Claude's reply wasn't in the expected format. Please try again."
+        : "Something went wrong while adjusting the recipe. Your inputs are safe, so please try again."
+      );
+    } finally { setLoading(false); }
+  }
+
+  const typeStyle = {
+    added: ["+ Added", "var(--sage-soft)", "var(--sage)"],
+    removed: ["− Removed", "var(--terra-soft)", "var(--terra)"],
+    adjusted: ["↻ Adjusted", "var(--mark)", "var(--ink)"]
+  };
+
+  return (
+    <div className="max-w-6xl mx-auto px-4 py-8">
+      <header className="mb-8">
+        <h1 className="text-4xl font-bold" style={{ color: "var(--terra)" }}>TasteDial</h1>
+        <p style={{ color: "var(--mute)" }} className="mt-1">Turn the flavor knobs and let AI rewrite your recipe to match.</p>
+      </header>
+
+      <div className="grid lg:grid-cols-5 gap-6">
+        <section className="lg:col-span-2 card p-5 space-y-5 self-start">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-lg font-bold serif">Your recipe</label>
+              <button onClick={() => { setRecipe(""); setName(""); setPreset(null); setError(null); }}
+                className="text-sm px-3 py-1 rounded-full border" style={{ borderColor: "var(--terra)", color: "var(--terra)" }}>
+                Clear / Start Fresh
+              </button>
+            </div>
+            <input className="field" value={name} onChange={e => setName(e.target.value)} placeholder="Recipe name (optional), e.g. Grandma's Lentil Soup" />
+            <textarea className="field font-mono" rows={12} value={recipe}
+              onChange={e => { setRecipe(e.target.value); setPreset(null); }}
+              placeholder={"Paste or type your recipe here.\n\nIngredients:\n- 2 cups red lentils\n- 1 onion, diced\n\nSteps:\n1. Sauté the onion…\n2. Add lentils and water…"} />
+          </div>
+
+          <div className="rounded-xl p-3 border" style={{ borderColor: "var(--line)", background: "var(--bg)" }}>
+            <div className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: "var(--mute)" }}>Optional: Load a sample recipe to test quickly</div>
+            <div className="flex flex-wrap gap-2">
+              {Object.keys(PRESETS).map(n => (
+                <button key={n} onClick={() => { setRecipe(PRESETS[n]); setName(n); setPreset(n); }}
+                  className="text-sm px-3 py-1.5 rounded-full border transition"
+                  style={preset === n ? { background: "var(--sage)", color: "#fff", borderColor: "var(--sage)" } : { borderColor: "var(--line)", background: "var(--card)" }}>
+                  {n}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <div className="text-sm font-semibold">Flavor dials</div>
+            {SLIDERS.map(([k, label, icon]) => (
+              <div key={k}>
+                <div className="flex justify-between text-sm mb-1">
+                  <span>{icon} {label}</span>
+                  <span className="font-semibold" style={{ color: vals[k] === 0 ? "var(--mute)" : "var(--terra)" }}>{vals[k]} – {LEVELS[vals[k]]}</span>
+                </div>
+                <input type="range" min="0" max="5" step="1" value={vals[k]} aria-label={label}
+                  onChange={e => setVals({ ...vals, [k]: +e.target.value })} />
+              </div>
+            ))}
+          </div>
+
+          <div>
+            <label className="text-sm font-semibold block mb-1">Describe the vibe or taste you're craving</label>
+            <textarea className="field" rows={2} value={vibe} onChange={e => setVibe(e.target.value)}
+              placeholder="e.g. Make it smoky, bright with citrus, and less sweet" />
+          </div>
+
+          <button onClick={generate} disabled={loading}
+            className="w-full py-3 rounded-xl font-semibold text-white shadow transition disabled:opacity-70 flex items-center justify-center gap-2"
+            style={{ background: "var(--terra)" }}>
+            {loading && <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>}
+            {loading ? "Tasting and adjusting…" : "Adjust Recipe Flavor"}
+          </button>
+
+          {error && (
+            <div role="alert" className="text-sm rounded-xl p-3 border" style={{ background: "var(--terra-soft)", borderColor: "var(--terra)" }}>
+              {error}
+            </div>
+          )}
+        </section>
+
+        <section className="lg:col-span-3 space-y-5">
+          {isDemo && (
+            <div className="text-sm rounded-xl px-4 py-2" style={{ background: "var(--sage-soft)", color: "var(--ink)" }}>
+              ✨ Sample result shown. Set your dials and press <b>Adjust Recipe Flavor</b> to generate your own.
+            </div>
+          )}
+
+          <div className="card p-5">
+            <h2 className="text-xl font-bold mb-2">Flavor Summary</h2>
+            <p className="leading-relaxed">{result.summary}</p>
+          </div>
+
+          <div className="card p-5">
+            <h2 className="text-xl font-bold mb-3">What Changed &amp; Why</h2>
+            <div className="grid sm:grid-cols-2 gap-3">
+              {result.changes.map((c, i) => {
+                const s = typeStyle[c.type] || typeStyle.adjusted;
+                return (
+                  <div key={i} className="rounded-xl p-3 border" style={{ borderColor: "var(--line)", background: "var(--bg)" }}>
+                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full" style={{ background: s[1], color: s[2] }}>{s[0]}</span>
+                    <div className="font-semibold mt-2">{c.item}</div>
+                    <p className="text-sm mt-1" style={{ color: "var(--mute)" }}>{c.reason}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="card p-5">
+            <h2 className="text-xl font-bold mb-3">Updated Recipe</h2>
+            <h3 className="text-sm font-semibold uppercase tracking-wider mb-2" style={{ color: "var(--sage)" }}>Ingredients</h3>
+            <ul className="space-y-1 mb-5">
+              {result.ingredients.map((x, i) => (
+                <li key={i} className="flex gap-2"><span style={{ color: "var(--terra)" }}>•</span>
+                  <span className={x.changed ? "mark" : ""}>{x.text}</span></li>
+              ))}
+            </ul>
+            <h3 className="text-sm font-semibold uppercase tracking-wider mb-2" style={{ color: "var(--sage)" }}>Instructions</h3>
+            <ol className="space-y-2">
+              {result.steps.map((x, i) => (
+                <li key={i} className="flex gap-3">
+                  <span className="font-bold shrink-0 w-6 text-right" style={{ color: "var(--terra)" }}>{i + 1}.</span>
+                  <span className={x.changed ? "mark" : ""}>{x.text}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
